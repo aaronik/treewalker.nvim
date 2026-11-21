@@ -234,3 +234,8 @@ ripgrep = {
         return items
     end,
 }
+
+function f()
+foo()
+bar()
+end

@@ -33,6 +33,7 @@ end
 
 ---@param opts Opts
 function M.swap_down(opts)
+  local cursor = vim.api.nvim_win_get_cursor(0)
   vim.cmd("normal! ^")
   if not is_supported_ft() then return end
   if util.is_markdown_file() then
@@ -51,7 +52,10 @@ function M.swap_down(opts)
     return
   end
 
-  operations.swap_rows(current.attached_rows, target.attached_rows)
+  if not operations.swap_rows(current.attached_rows, target.attached_rows) then
+    vim.api.nvim_win_set_cursor(0, cursor)
+    return
+  end
 
   -- Place cursor
   local node_length_diff = (current.end_row - current.row) - (target.end_row - target.row)
@@ -60,6 +64,7 @@ end
 
 ---@param opts Opts
 function M.swap_up(opts)
+  local cursor = vim.api.nvim_win_get_cursor(0)
   vim.cmd("normal! ^")
   if not is_supported_ft() then return end
   if util.is_markdown_file() then
@@ -79,7 +84,10 @@ function M.swap_up(opts)
   end
 
   -- Do the swap
-  operations.swap_rows(target.attached_rows, current.attached_rows)
+  if not operations.swap_rows(target.attached_rows, current.attached_rows) then
+    vim.api.nvim_win_set_cursor(0, cursor)
+    return
+  end
 
   -- Place cursor
   vim.fn.cursor(target.row + current.augment_length - target.augment_length, target.col)

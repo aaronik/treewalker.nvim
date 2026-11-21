@@ -1,3 +1,4 @@
+local assert = require "luassert"
 local load_fixture = require "tests.load_fixture"
 local tw = require 'treewalker'
 local h = require 'tests.treewalker.helpers'
@@ -8,6 +9,14 @@ describe("Swapping in a typescript file:", function()
   end)
 
   h.ensure_has_parser("javascript")
+
+  it("leaves the buffer and cursor unchanged when same-indent swap targets overlap", function()
+    vim.fn.cursor(60, 3) -- foo()
+    local original = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+    tw.swap_up()
+    assert.same(original, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+    h.assert_cursor_at(60, 3)
+  end)
 
   it("selects the correct range when moving out from inside something with a callback", function()
     tw.setup({ select = true })

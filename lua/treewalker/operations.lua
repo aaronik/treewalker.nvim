@@ -155,10 +155,13 @@ end
 -- Swap entire rows
 ---@param earlier_rows [integer, integer] -- [start row, end row]
 ---@param later_rows [integer, integer] -- [start row, end row]
+---@return boolean swapped
 function M.swap_rows(earlier_rows, later_rows)
   local earlier_start, earlier_end = earlier_rows[1], earlier_rows[2]
-  local earlier_lines = lines.get_lines(earlier_start + 1, earlier_end + 1)
   local later_start, later_end = later_rows[1], later_rows[2]
+  if earlier_end >= later_start then return false end
+
+  local earlier_lines = lines.get_lines(earlier_start + 1, earlier_end + 1)
   local later_lines = lines.get_lines(later_start + 1, later_end + 1)
 
   -- Collapse the later node
@@ -172,6 +175,7 @@ function M.swap_rows(earlier_rows, later_rows)
 
   -- And add the later node to the earlier slot
   lines.insert_lines(earlier_start, later_lines)
+  return true
 end
 
 -- Swap nodes. First goes to where second was, second goes to where first was.

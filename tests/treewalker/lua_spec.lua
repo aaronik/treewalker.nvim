@@ -198,6 +198,22 @@ describe("Swapping in a regular lua file:", function()
     vim.o.fileencoding = 'utf-8'
   end)
 
+  it("leaves the buffer and cursor unchanged when same-indent swap targets overlap", function()
+    vim.fn.cursor(239, 3) -- foo()
+    local original = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+    tw.swap_up()
+    assert.same(original, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+    h.assert_cursor_at(239, 3)
+  end)
+
+  it("keeps the cursor in place when the downward row swap is rejected", function()
+    vim.fn.cursor(1, 7)
+    local swap_rows = stub.new(require("treewalker.operations"), "swap_rows", false)
+    tw.swap_down()
+    swap_rows:revert()
+    h.assert_cursor_at(1, 7)
+  end)
+
   it("swap down bails early if user is on empty top level line", function()
     local lines_before = lines.get_lines(0, -1)
     vim.fn.cursor(2, 1) -- empty line
