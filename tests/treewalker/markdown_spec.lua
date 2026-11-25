@@ -1,8 +1,90 @@
 local load_fixture = require "tests.load_fixture"
 local assert = require "luassert"
+local spy = require 'luassert.spy'
 local tw = require 'treewalker'
+local classify = require 'treewalker.classify'
 local lines = require 'treewalker.lines'
+local heading = require 'treewalker.markdown.heading'
 local h = require 'tests.treewalker.helpers'
+
+describe("Markdown outline cache", function()
+  it("avoids further traversal across repeated navigation and section bounds lookups", function()
+    load_fixture("/markdown.md")
+    local visit = spy.on(classify, "markdown_heading_level")
+    vim.fn.cursor(4, 1)
+    tw.down()
+    h.assert_cursor_at(19, 1)
+    assert.spy(visit).was.called()
+    visit:clear()
+
+    tw.up()
+    h.assert_cursor_at(4, 1)
+    tw.right()
+    h.assert_cursor_at(9, 1)
+    tw.left()
+    h.assert_cursor_at(4, 1)
+    assert.same({ 2, 4, 18 }, { heading.get_section_bounds(4) })
+    assert.spy(visit).was_not.called()
+    visit:revert()
+  end)
+
+  it("uses updated heading levels, rows, and section bounds after an edit", function()
+    load_fixture("/markdown-h2s.md")
+    vim.fn.cursor(1, 1)
+    tw.down()
+    h.assert_cursor_at(6, 1)
+
+    vim.api.nvim_buf_set_lines(0, 5, 6, false, { "### Child", "", "## New peer" })
+    vim.fn.cursor(1, 1)
+    tw.down()
+    h.assert_cursor_at(8, 1)
+    assert.equal("## New peer", vim.api.nvim_get_current_line())
+    tw.up()
+    tw.right()
+    h.assert_cursor_at(6, 1)
+    assert.equal("### Child", vim.api.nvim_get_current_line())
+    assert.same({ 3, 6, 7 }, { heading.get_section_bounds(6) })
+    tw.left()
+    h.assert_cursor_at(1, 1)
+    assert.same({ 2, 1, 7 }, { heading.get_section_bounds(1) })
+  end)
+
+  it("rebuilds when the parser replaces the tree without a buffer edit", function()
+    local buf = load_fixture("/markdown-h2s.md")
+    assert.same({ 2, 1, 5 }, { heading.get_section_bounds(1) })
+    local parser = assert(vim.treesitter.get_parser(buf))
+    parser:invalidate(true)
+    local visit = spy.on(classify, "markdown_heading_level")
+
+    assert.same({ 2, 1, 5 }, { heading.get_section_bounds(1) })
+    assert.spy(visit).was.called()
+    visit:revert()
+  end)
+
+  it("uses each buffer's outline and drops it on leaving the buffer", function()
+    local first = load_fixture("/markdown-h2s.md")
+    vim.fn.cursor(1, 1)
+    tw.down()
+    h.assert_cursor_at(6, 1)
+
+    local second = load_fixture("/markdown.md")
+    vim.fn.cursor(4, 1)
+    tw.down()
+    h.assert_cursor_at(19, 1)
+
+    vim.api.nvim_set_current_buf(first)
+    tw.up()
+    h.assert_cursor_at(1, 1)
+    vim.api.nvim_set_current_buf(second)
+    vim.api.nvim_set_current_buf(first)
+
+    local visit = spy.on(classify, "markdown_heading_level")
+    tw.down()
+    h.assert_cursor_at(6, 1)
+    assert.spy(visit).was.called()
+    visit:revert()
+  end)
+end)
 
 describe("Movement in a markdown file", function()
   before_each(function()
@@ -257,6 +339,94 @@ describe("Movement in a markdown file", function()
   end)
 end)
 
+describe("Confined Markdown navigation", function()
+  before_each(function()
+    load_fixture("/markdown-confined.md")
+  end)
+
+  local confined = { scope_confined = true }
+  local unconfined = { scope_confined = false }
+
+  it("moves Down past quoted Setext headings to a same-parent peer", function()
+    vim.fn.cursor(9, 1)
+    tw.down(confined)
+    h.assert_cursor_at(27, 1, "## Last")
+  end)
+
+  it("moves Up past quoted Setext headings to a same-parent peer", function()
+    vim.fn.cursor(27, 1)
+    tw.up(confined)
+    h.assert_cursor_at(9, 1, "## First")
+  end)
+
+  it("still visits quoted Setext headings when unconfined", function()
+    vim.fn.cursor(9, 1)
+    tw.down(unconfined)
+    h.assert_cursor_at(12, 1, "> Quoted peer")
+    vim.fn.cursor(27, 1)
+    tw.up(unconfined)
+    h.assert_cursor_at(17, 1, "> > Nested quoted peer")
+  end)
+
+  it("does not move Down past the last peer in the parent section", function()
+    vim.fn.cursor(27, 1)
+    tw.down(confined)
+    h.assert_cursor_at(27, 1, "## Last")
+  end)
+
+  it("does not move Up past the first peer in the parent section", function()
+    vim.fn.cursor(9, 1)
+    tw.up(confined)
+    h.assert_cursor_at(9, 1, "## First")
+  end)
+
+  it("does not wrap Up from the first heading when confined", function()
+    vim.fn.cursor(1, 1)
+    tw.up(confined)
+    h.assert_cursor_at(1, 1, "## Standalone")
+  end)
+
+  it("does not move from a heading into a different branch of its parent section", function()
+    vim.fn.cursor(37, 1)
+    tw.down(confined)
+    h.assert_cursor_at(37, 1, "### Shallow peer")
+  end)
+
+  it("does not leave the quote when moving from a quoted heading", function()
+    vim.fn.cursor(12, 1)
+    tw.up(confined)
+    h.assert_cursor_at(12, 1, "> Quoted peer")
+    tw.down(confined)
+    h.assert_cursor_at(12, 1, "> Quoted peer")
+  end)
+
+  it("moves Down from content to the nearest allowed heading at any level", function()
+    vim.fn.cursor(10, 1)
+    tw.down(confined)
+    h.assert_cursor_at(24, 1, "### Child")
+  end)
+
+  it("moves Up from content past quoted headings to its own heading", function()
+    vim.fn.cursor(22, 1)
+    tw.up(confined)
+    h.assert_cursor_at(9, 1, "## First")
+  end)
+
+  it("does not move Down from content beyond the parent section", function()
+    vim.fn.cursor(28, 1)
+    tw.down(confined)
+    h.assert_cursor_at(28, 1, "Last body.")
+  end)
+
+  it("keeps movement from quoted content within its quote", function()
+    vim.fn.cursor(15, 1)
+    tw.down(confined)
+    h.assert_cursor_at(15, 1, "> Quoted body.")
+    tw.up(confined)
+    h.assert_cursor_at(12, 1, "> Quoted peer")
+  end)
+end)
+
 describe("Swapping in a markdown file:", function()
   before_each(function()
     load_fixture("/markdown.md")
@@ -391,6 +561,126 @@ describe("Swapping in a markdown file:", function()
     assert.same(original_content, lines.get_lines(0, -1))
     h.assert_cursor_at(14, 1)
   end)
+end)
+
+describe("Setext headings", function()
+  before_each(function()
+    load_fixture("/markdown-frontmatter.md")
+  end)
+
+  it("does not swap subsections across Setext parents", function()
+    local original = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+    vim.fn.cursor(23, 1) -- ## A under First
+    tw.swap_down()
+    assert.same(original, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+    vim.fn.cursor(36, 1) -- ### One under C
+    tw.swap_down()
+    assert.same(original, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+  end)
+
+  it("swaps a Setext and an ATX subsection within one parent with their bodies", function()
+    vim.fn.cursor(33, 1) -- C, underlined with a dash
+    tw.swap_up()
+    assert.same({ "C", "-", "", "### One", "", "## B", "", "> Quoted", "> ======", "", "D" }, lines.get_lines(28, 38))
+    h.assert_cursor_at(28, 1, "C")
+  end)
+
+  it("swaps whole underlined chapters without absorbing the next chapter", function()
+    local first = lines.get_lines(20, 24)
+    local second = lines.get_lines(25, 41)
+    vim.fn.cursor(20, 1)
+    tw.swap_down()
+    assert.same(second, lines.get_lines(20, 36))
+    assert.same(first, lines.get_lines(37, 41))
+  end)
+
+  it("navigates both Setext heading levels by their title rows", function()
+    vim.fn.cursor(20, 1) -- First
+    tw.down()
+    h.assert_cursor_at(25, 1, "Second")
+    tw.right()
+    h.assert_cursor_at(28, 1, "## B")
+    tw.down()
+    h.assert_cursor_at(33, 1, "C")
+    tw.right()
+    h.assert_cursor_at(36, 1, "### One")
+    tw.left()
+    h.assert_cursor_at(33, 1, "C")
+    tw.left()
+    h.assert_cursor_at(25, 1, "Second")
+  end)
+
+  it("keeps confined movement within the underlined chapter", function()
+    vim.fn.cursor(23, 1) -- ## A
+    tw.down({ scope_confined = true })
+    h.assert_cursor_at(23, 1, "## A")
+  end)
+end)
+
+describe("Markdown swap boundaries", function()
+  h.ensure_has_parser("markdown")
+
+  ---@return string[]
+  local function buffer_lines()
+    return vim.api.nvim_buf_get_lines(0, 0, -1, false)
+  end
+
+  for _, direction in ipairs({ "up", "down" }) do
+    local down = direction == "down"
+    local swap = down and tw.swap_down or tw.swap_up
+
+    it("keeps a Setext heading separate from the preceding body when swapping " .. direction, function()
+      load_fixture("/markdown-swap-setext.md")
+      vim.fn.cursor(down and 1 or 4, 1)
+      swap()
+
+      local level = heading.get_section_bounds(5)
+      assert.same(1, level)
+      assert.same({ "# B", "", "Body", "", "A", "===", "" }, buffer_lines())
+      h.assert_cursor_at(down and 5 or 1, 1)
+    end)
+
+    it("keeps a Setext heading separate from quoted preamble when swapping " .. direction, function()
+      load_fixture("/markdown-swap-setext-quote.md")
+      vim.fn.cursor(down and 2 or 3, 1)
+      swap()
+
+      local level = heading.get_section_bounds(3)
+      assert.same(1, level)
+      assert.same({ "> Intro", ">", "> D", "> ===", "> # C" }, buffer_lines())
+      h.assert_cursor_at(down and 5 or 3, 1)
+    end)
+
+    it("swaps nested quote headings without moving the outer heading when swapping " .. direction, function()
+      load_fixture("/markdown-swap-quote.md")
+      vim.fn.cursor(down and 1 or 2, 1)
+      swap()
+
+      assert.same({ "> > ## B", "> > ## A", "> # Outside" }, buffer_lines())
+      h.assert_cursor_at(down and 2 or 1, 1)
+    end)
+
+    it("does not move a list item's opening marker when swapping " .. direction, function()
+      load_fixture("/markdown-swap-list.md")
+      local original = buffer_lines()
+      local row = down and 1 or 2
+      local col = down and 1 or 3
+      vim.fn.cursor(row, col)
+      swap()
+
+      assert.same(original, buffer_lines())
+      h.assert_cursor_at(row, col)
+    end)
+
+    it("swaps headings on continuation lines of a list item when swapping " .. direction, function()
+      load_fixture("/markdown-swap-list.md")
+      vim.fn.cursor(down and 8 or 9, 1)
+      swap()
+
+      assert.same({ "- item", "", "  ## D", "  ## C", "- tail" }, lines.get_lines(6, 10))
+      h.assert_cursor_at(down and 9 or 8, 1)
+    end)
+  end
 end)
 
 describe("Swapping in a markdown file with h2s at the top:", function()

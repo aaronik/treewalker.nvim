@@ -16,6 +16,16 @@ local function as_anchor(value)
   return anchor.from_node(value)
 end
 
+---@param current MarkdownSection
+---@param candidate MarkdownSection
+---@return boolean
+function M.markdown_leaves_scope(current, candidate)
+  -- Returns the section bounds of the parent heading.
+  local parent = current.parent
+  return current.container ~= candidate.container
+    or (parent ~= nil and (candidate.row <= parent.row or candidate.row > parent.finish))
+end
+
 -- Reject moves that leave the current parent when confinement is enabled.
 ---@param current TreewalkerAnchor | MarkdownAnchor | TSNode
 ---@param candidate TreewalkerAnchor | MarkdownAnchor | TSNode
@@ -29,10 +39,11 @@ function M.should_confine(current, candidate, opts)
   if type(current) == "table" and current.section then
     ---@cast current MarkdownAnchor
     ---@cast candidate MarkdownAnchor
-    local parent = current.section:parent()
-    return parent ~= nil and not vim.treesitter.is_ancestor(parent, candidate.section)
+    return M.markdown_leaves_scope(current.section, candidate.section)
   end
 
+  ---@cast current TreewalkerAnchor|TSNode
+  ---@cast candidate TreewalkerAnchor|TSNode
   local current_anchor = as_anchor(current)
   local current_parent = current_anchor.node:parent()
   if not current_parent then

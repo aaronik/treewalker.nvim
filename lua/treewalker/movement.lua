@@ -8,12 +8,18 @@ local M = {}
 
 ---@param current TreewalkerAnchor | MarkdownAnchor
 ---@param direction "find_up" | "find_down" | "find_in" | "find_out"
+---@param scope_confined? boolean
 ---@return TreewalkerAnchor | MarkdownAnchor | nil
-local function find_target(current, direction)
+local function find_target(current, direction, scope_confined)
   if util.is_markdown_file() then
+    ---@cast current MarkdownAnchor
+    if direction == "find_up" or direction == "find_down" then
+      return markdown_anchor[direction](current, scope_confined)
+    end
     return markdown_anchor[direction](current)
   end
 
+  ---@cast current TreewalkerAnchor
   return anchor[direction](current)
 end
 
@@ -105,7 +111,7 @@ end
 function M.move_up(opts)
   local current = current_anchor()
   if not current then return end
-  local target = find_target(current, "find_up")
+  local target = find_target(current, "find_up", opts.scope_confined)
   if not target then return end
 
   if confinement.should_confine(current, target, opts) then
@@ -124,7 +130,7 @@ end
 function M.move_down(opts)
   local current = current_anchor()
   if not current then return end
-  local target = find_target(current, "find_down")
+  local target = find_target(current, "find_down", opts.scope_confined)
   if not target then return end
 
   if confinement.should_confine(current, target, opts) then

@@ -23,6 +23,16 @@ make pass
 make help
 ```
 
+## Benchmarking Markdown navigation
+
+With a Markdown parser available, run the manual benchmark from the repository
+root. It generates a 7,000-line buffer in memory and times 500 Treewalker moves
+after warming up the parser and outline.
+
+```sh
+nvim --headless --noplugin -u tests/minimal_init.lua -i NONE -l benchmarks/markdown.lua
+```
+
 ## Developing
 
 For convenience, Treewalker will live reload if the environment variable

@@ -104,4 +104,48 @@ function M.is_comment_node(node)
   return node:type():match("comment") or node:type():match("source") or node:type():match("text")
 end
 
+---@param node TSNode
+---@return boolean
+function M.is_markdown_section(node)
+  return node:type() == "section"
+end
+
+---@param node TSNode
+---@return boolean
+function M.is_markdown_setext_heading(node)
+  return node:type() == "setext_heading"
+end
+
+---@param node TSNode
+---@return boolean
+function M.is_markdown_paragraph(node)
+  return node:type() == "paragraph"
+end
+
+---@param node TSNode
+---@return boolean
+function M.is_markdown_block_continuation(node)
+  return node:type() == "block_continuation"
+end
+
+---@param node TSNode
+---@return boolean
+function M.is_markdown_list_item(node)
+  return node:type() == "list_item"
+end
+
+--- Extract heading level from an atx_heading node or a Setext heading.
+---@param node TSNode
+---@return integer|nil
+function M.markdown_heading_level(node)
+  -- Find if we're in an atx_heading node or its underlined counterpart.
+  if node:type() ~= "atx_heading" and not M.is_markdown_setext_heading(node) then return nil end
+  -- Find first child of specified type (the marker encodes the level).
+  for child in node:iter_children() do
+    local marker = child:type()
+    local level = marker:match("^atx_h([1-6])_marker$") or marker:match("^setext_h([12])_underline$")
+    if level then return tonumber(level) end
+  end
+end
+
 return M

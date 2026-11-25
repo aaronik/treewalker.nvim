@@ -1,7 +1,45 @@
+local classify = require "treewalker.classify"
+local lines = require "treewalker.lines"
 local markdown_anchor = require "treewalker.markdown.anchor"
+local nodes = require "treewalker.nodes"
 local ops = require "treewalker.operations"
 
 local M = {}
+
+---@param anchor MarkdownAnchor
+---@return boolean
+local function starts_list_item(anchor)
+  local ancestor = anchor.section.heading:parent()
+  while ancestor and nodes.get_srow(ancestor) == anchor.start do
+    if classify.is_markdown_list_item(ancestor) then return true end
+    ancestor = ancestor:parent()
+  end
+  return false
+end
+
+---@param anchor MarkdownAnchor
+---@param preceding_row integer
+---@return string|nil
+local function setext_separator(anchor, preceding_row)
+  local heading = anchor.section.heading
+  if not classify.is_markdown_setext_heading(heading) then return nil end
+
+  local container = anchor.section.container
+  if preceding_row < nodes.get_srow(container) then return nil end
+  local preceding_line = lines.get_line(preceding_row)
+  local col = preceding_line and preceding_line:find("%S%s*$")
+  if not col then return nil end
+
+  local node = container:descendant_for_range(preceding_row - 1, col - 1, preceding_row - 1, col)
+  while node and node ~= container do
+    if classify.is_markdown_paragraph(node) then
+      -- A blank line must still carry any enclosing quote prefixes.
+      local title = lines.get_line(anchor.start) or ""
+      return (title:sub(1, nodes.get_scol(heading) - 1):gsub("%s+$", ""))
+    end
+    node = node:parent()
+  end
+end
 
 -- Swap two markdown section anchors.
 ---@param current MarkdownAnchor
@@ -11,6 +49,15 @@ local M = {}
 function M.swap_markdown_sections(current, target, direction)
   if current.level ~= target.level then return false, nil end
   if current.parent_row ~= target.parent_row then return false, nil end
+  if starts_list_item(current) or starts_list_item(target) then return false, nil end
+
+  local earlier, later = current, target
+  if direction == "up" then earlier, later = target, current end
+  local before_earlier = setext_separator(later, earlier.start - 1)
+  -- If the ranges touch, the later section now precedes the moved earlier one.
+  local adjacent = earlier.finish + 1 == later.start
+  local before_later = setext_separator(earlier, adjacent and later.finish or later.start - 1)
+  local later_destination = earlier.start + later.finish - earlier.finish
 
   -- Create an extmark at the current cursor position to track it during edits
   local ns_id = vim.api.nvim_create_namespace("treewalker_swap")
@@ -28,6 +75,9 @@ function M.swap_markdown_sections(current, target, direction)
     return false, nil
   end
 
+  if before_later then lines.insert_lines(later_destination - 1, { before_later }) end
+  if before_earlier then lines.insert_lines(earlier.start - 1, { before_earlier }) end
+
   -- Get the position where our cursor should be from the extmark
   local pos = vim.api.nvim_buf_get_extmark_by_id(0, ns_id, extmark_id, {})
 
@@ -38,7 +88,7 @@ function M.swap_markdown_sections(current, target, direction)
     return true, pos[1] + 1
   end
 
-  return true, target.heading_row
+  return true, target.heading_row + (before_earlier and 1 or 0)
 end
 
 -- Swap down in markdown file: handling finding neighbor heading and calling swap_markdown_sections
