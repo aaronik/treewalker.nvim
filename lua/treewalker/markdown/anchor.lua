@@ -115,24 +115,12 @@ end
 function M.find_prev_same_level(current)
   local root = nodes.get_root()
   if not root then return nil end
-  local last_match = nil
-
-  local _, target_row = heading.find_section_matching(root, function(_, section_row, section_level)
-    if section_row and section_level == current.level then
-      if section_row == current.heading_row then
-        if last_match then
-          return true, last_match
-        end
-        return false
-      end
-
-      last_match = section_row
-    end
-    return false
-  end)
-
-  if target_row then return M.from_heading_row(target_row) end
-  return last_match and M.from_heading_row(last_match) or nil
+  local previous = nil ---@type MarkdownSection?
+  for _, section in ipairs(heading.sections(root)) do
+    if section.row >= current.heading_row then break end
+    if section.level == current.level then previous = section end
+  end
+  return previous and build_anchor(previous, previous.row)
 end
 
 -- Find the nearest heading before a line.

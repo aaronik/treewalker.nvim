@@ -690,6 +690,12 @@ describe("Swapping in a markdown file with h2s at the top:", function()
 
   h.ensure_has_parser("markdown")
 
+  it("stays on the first heading when moving up with a peer below it", function()
+    vim.fn.cursor(1, 1)
+    tw.up({ highlight = false })
+    h.assert_cursor_at(1, 1, "## Something")
+  end)
+
   it("swaps h2s even when they're at the top of the file (#40)", function()
     local first = lines.get_lines(1, 4)
     local second = lines.get_lines(6, 9)
