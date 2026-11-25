@@ -64,6 +64,7 @@ end
 -- Create the appropriate anchor at the cursor.
 ---@return TreewalkerAnchor | MarkdownAnchor | nil
 local function current_anchor()
+  if vim.api.nvim_buf_line_count(0) == 1 and vim.api.nvim_get_current_line() == "" then return nil end
   if util.is_markdown_file() then
     return markdown_anchor.current(vim.fn.line('.'))
   end

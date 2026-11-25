@@ -4,6 +4,14 @@ local load_fixture = require "tests.load_fixture"
 local tw = require 'treewalker'
 local h = require 'tests.treewalker.helpers'
 
+describe("Movement in an empty JavaScript file", function()
+  it("treats Down as a no-op", function()
+    load_fixture("/empty.js")
+    tw.down()
+    h.assert_cursor_at(1, 1)
+  end)
+end)
+
 describe("Swapping in a typescript file:", function()
   before_each(function()
     load_fixture("/javascript.js")

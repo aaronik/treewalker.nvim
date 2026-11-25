@@ -5,6 +5,14 @@ local tw = require 'treewalker'
 local lines = require 'treewalker.lines'
 local h = require 'tests.treewalker.helpers'
 
+describe("Movement in an empty Lua file", function()
+  it("treats Down as a no-op", function()
+    load_fixture("/empty.lua")
+    tw.down()
+    h.assert_cursor_at(1, 1)
+  end)
+end)
+
 describe("Movement in a regular lua file: ", function()
   before_each(function()
     load_fixture("/lua.lua")

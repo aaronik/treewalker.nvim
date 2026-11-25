@@ -4,6 +4,14 @@ local lines = require 'treewalker.lines'
 local tw = require 'treewalker'
 local h = require 'tests.treewalker.helpers'
 
+describe("Movement in an empty JSON file", function()
+  it("treats Down as a no-op", function()
+    load_fixture("/empty.json")
+    tw.down()
+    h.assert_cursor_at(1, 1)
+  end)
+end)
+
 describe("Movement in a JSON file:", function()
   before_each(function()
     load_fixture("/json.json")
