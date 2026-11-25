@@ -640,6 +640,18 @@ describe("Markdown swap boundaries", function()
       h.assert_cursor_at(down and 5 or 1, 1)
     end)
 
+    it("preserves the following Setext title when swapping " .. direction, function()
+      load_fixture("/markdown-swap-following-setext.md")
+      vim.fn.cursor(down and 1 or 4, 1)
+      swap()
+
+      local sections = heading.sections(vim.treesitter.get_parser():parse()[1]:root())
+      assert.equal(3, #sections)
+      assert.equal("C\n===", vim.trim(vim.treesitter.get_node_text(sections[3].heading, 0)))
+      assert.same({ "# B", "", "body B", "", "# A", "", "body A", "", "C", "===" }, buffer_lines())
+      h.assert_cursor_at(down and 5 or 1, 1)
+    end)
+
     it("keeps a Setext heading separate from quoted preamble when swapping " .. direction, function()
       load_fixture("/markdown-swap-setext-quote.md")
       vim.fn.cursor(down and 2 or 3, 1)

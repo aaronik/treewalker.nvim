@@ -58,6 +58,9 @@ function M.swap_markdown_sections(current, target, direction)
   local adjacent = earlier.finish + 1 == later.start
   local before_later = setext_separator(earlier, adjacent and later.finish or later.start - 1)
   local later_destination = earlier.start + later.finish - earlier.finish
+  local following = markdown_anchor.from_heading_row(later.finish + 1)
+  local after_later = following and following.is_heading and following.section.container == earlier.section.container
+    and setext_separator(following, earlier.finish)
 
   -- Create an extmark at the current cursor position to track it during edits
   local ns_id = vim.api.nvim_create_namespace("treewalker_swap")
@@ -75,6 +78,7 @@ function M.swap_markdown_sections(current, target, direction)
     return false, nil
   end
 
+  if after_later then lines.insert_lines(later.finish, { after_later }) end
   if before_later then lines.insert_lines(later_destination - 1, { before_later }) end
   if before_earlier then lines.insert_lines(earlier.start - 1, { before_earlier }) end
 
