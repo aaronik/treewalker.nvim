@@ -239,3 +239,5 @@ function f()
 foo()
 bar()
 end
+
+local labels = { "é", "雪" }

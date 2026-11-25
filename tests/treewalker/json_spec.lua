@@ -11,6 +11,13 @@ describe("Movement in a JSON file:", function()
 
   h.ensure_has_parser("json")
 
+  it("swaps non-ASCII strings when the file encoding is UTF-16", function()
+    vim.bo.fileencoding = "utf-16"
+    vim.fn.cursor(81, 14) -- "é"
+    tw.swap_right()
+    assert.same('  "labels": ["雪", "é"]', lines.get_line(81))
+  end)
+
   it("moves in", function()
     vim.fn.cursor(1, 1)
     tw.move_in()

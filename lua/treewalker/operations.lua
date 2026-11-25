@@ -191,9 +191,8 @@ function M.swap_nodes(left, right)
   local edit1 = { range = range1, newText = table.concat(text2, "\n") }
   local edit2 = { range = range2, newText = table.concat(text1, "\n") }
   local bufnr = vim.api.nvim_get_current_buf()
-  local encoding = vim.api.nvim_get_option_value('fileencoding', {})
-  if not encoding or encoding == "" then encoding = "utf-8" end -- #23
-  vim.lsp.util.apply_text_edits({ edit1, edit2 }, bufnr, encoding)
+  -- Tree-sitter columns are UTF-8 byte offsets, regardless of the file's disk encoding (#23).
+  vim.lsp.util.apply_text_edits({ edit1, edit2 }, bufnr, "utf-8")
 end
 
 return M

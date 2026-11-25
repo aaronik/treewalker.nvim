@@ -206,6 +206,17 @@ describe("Swapping in a regular lua file:", function()
     h.assert_cursor_at(239, 3)
   end)
 
+  it("swaps non-ASCII strings when the file encoding is UTF-16", function()
+    vim.bo.fileencoding = "utf-16"
+    vim.fn.cursor(243, 18) -- "é"
+    tw.swap_right()
+    assert.same('local labels = { "雪", "é" }', lines.get_line(243))
+
+    vim.fn.cursor(243, 25) -- "é" after the swap
+    tw.swap_left()
+    assert.same('local labels = { "é", "雪" }', lines.get_line(243))
+  end)
+
   it("keeps the cursor in place when the downward row swap is rejected", function()
     vim.fn.cursor(1, 7)
     local swap_rows = stub.new(require("treewalker.operations"), "swap_rows", false)
@@ -396,24 +407,23 @@ describe("Swapping in a regular lua file:", function()
     h.assert_cursor_at(190, 9, "block") -- cursor stays put for feel
   end)
 
-  it("passes along encoding to apply_text_edits", function()
+  it("uses UTF-8 byte offsets for edits in a UTF-16 file", function()
     vim.fn.cursor(38, 32) -- (|node1, node2)
 
     local apply_text_edits_stub = stub.new(vim.lsp.util, "apply_text_edits")
 
     -- Prep the file encoding
-    local expected_encoding = 'utf-16'
-    vim.o.fileencoding = expected_encoding
+    local expected_encoding = 'utf-8'
+    vim.bo.fileencoding = 'utf-16'
 
     tw.swap_right()
 
     -- Ensure correct encoding was used
     assert.stub(apply_text_edits_stub).was.called(1)
     local actual_encoding = apply_text_edits_stub.calls[1].refs[3]
-    assert.same(expected_encoding, actual_encoding)
-
     -- Don't pollute the other tests
     apply_text_edits_stub:revert()
+    assert.same(expected_encoding, actual_encoding)
   end)
 
   it("defaults apply_text_edits to utf-8", function()

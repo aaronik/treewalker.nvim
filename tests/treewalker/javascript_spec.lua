@@ -1,4 +1,5 @@
 local assert = require "luassert"
+local lines = require "treewalker.lines"
 local load_fixture = require "tests.load_fixture"
 local tw = require 'treewalker'
 local h = require 'tests.treewalker.helpers'
@@ -16,6 +17,13 @@ describe("Swapping in a typescript file:", function()
     tw.swap_up()
     assert.same(original, vim.api.nvim_buf_get_lines(0, 0, -1, false))
     h.assert_cursor_at(60, 3)
+  end)
+
+  it("swaps non-ASCII strings when the file encoding is UTF-16", function()
+    vim.bo.fileencoding = "utf-16"
+    vim.fn.cursor(64, 17) -- "é"
+    tw.swap_right()
+    assert.same('const labels = ["雪", "é"];', lines.get_line(64))
   end)
 
   it("selects the correct range when moving out from inside something with a callback", function()

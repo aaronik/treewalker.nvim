@@ -60,3 +60,5 @@ function f() {
 foo();
 bar();
 }
+
+const labels = ["é", "雪"];
