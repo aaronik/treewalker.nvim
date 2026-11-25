@@ -126,10 +126,11 @@ function M.assert_highlighted(srow, scol, erow, ecol)
 end
 
 -- Get count of active treewalker highlights
+---@param buf integer?
 ---@return integer
-function M.get_highlight_count()
+function M.get_highlight_count(buf)
   local ns_id = vim.api.nvim_create_namespace("treewalker.nvim-movement-highlight")
-  local highlights = vim.api.nvim_buf_get_extmarks(0, ns_id, 0, -1, {})
+  local highlights = vim.api.nvim_buf_get_extmarks(buf or 0, ns_id, 0, -1, {})
   return #highlights
 end
 

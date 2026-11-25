@@ -179,3 +179,142 @@ describe("Highlights", function()
   end)
 end)
 
+describe("Highlights across buffers", function()
+  it("expires the Lua highlight without clearing the JavaScript highlight on the same row", function()
+    local first = load_fixture("/lua.lua")
+    local second = load_fixture("/javascript.js")
+
+    vim.api.nvim_set_current_buf(first)
+    vim.fn.cursor(1, 1)
+    tw.down({ highlight = true, highlight_duration = 25 })
+    h.assert_cursor_at(3, 1)
+    vim.api.nvim_set_current_buf(second)
+    vim.fn.cursor(2, 1)
+    tw.right({ highlight = true, highlight_duration = 5000 })
+    h.assert_cursor_at(3, 3)
+    assert.same({ 1, 1 }, { h.get_highlight_count(first), h.get_highlight_count(second) })
+
+    vim.wait(500, function() return h.get_highlight_count(first) == 0 or h.get_highlight_count(second) == 0 end)
+    assert.same({ 0, 1 }, { h.get_highlight_count(first), h.get_highlight_count(second) })
+  end)
+end)
+
+describe("Movement highlight expiry", function()
+  local deferred ---@type fun()[]
+  local scheduler
+
+  before_each(function()
+    deferred = {}
+    ---@param callback fun()
+    scheduler = stub.new(vim, "defer_fn", function(callback)
+      deferred[#deferred + 1] = callback
+    end)
+  end)
+
+  after_each(function()
+    scheduler:revert()
+  end)
+
+  it("keeps a replacement on the same row until its own timer expires", function()
+    load_fixture("/lua.lua")
+    vim.fn.cursor(1, 1)
+    tw.down({ highlight = true })
+    vim.fn.cursor(1, 1)
+    tw.down({ highlight = true })
+
+    deferred[1]()
+    assert.equal(1, h.get_highlight_count())
+    deferred[2]()
+    assert.equal(0, h.get_highlight_count())
+  end)
+
+  it("does not reuse an older timer's identity after its replacement expires", function()
+    load_fixture("/lua.lua")
+    vim.fn.cursor(1, 1)
+    tw.down({ highlight = true })
+    tw.down({ highlight = true })
+    deferred[2]()
+    assert.equal(0, h.get_highlight_count())
+
+    tw.down({ highlight = true })
+    deferred[1]()
+    assert.equal(1, h.get_highlight_count())
+    deferred[3]()
+    assert.equal(0, h.get_highlight_count())
+  end)
+
+  it("ignores expiry after the highlighted buffer is deleted", function()
+    local buf = load_fixture("/lua.lua")
+    vim.fn.cursor(1, 1)
+    tw.down({ highlight = true })
+    assert.equal(1, h.get_highlight_count(buf))
+
+    vim.api.nvim_buf_delete(buf, { force = true })
+    assert.has_no.errors(deferred[1])
+  end)
+
+  describe("after a development reload", function()
+    local modules ---@type table<string, unknown>
+    local env ---@type string?
+    local opts ---@type Opts
+    local previous_buf ---@type integer
+    local fixture_buf ---@type integer?
+
+    before_each(function()
+      modules = {}
+      for name, module in pairs(package.loaded) do
+        if vim.startswith(name, "treewalker") then modules[name] = module end
+      end
+      env = vim.env.TREEWALKER_NVIM_ENV
+      opts = tw.opts
+      previous_buf = vim.api.nvim_get_current_buf()
+      fixture_buf = nil
+      vim.env.TREEWALKER_NVIM_ENV = "development"
+      tw.setup({ highlight = true, select = false, jumplist = false })
+    end)
+
+    after_each(function()
+      vim.env.TREEWALKER_NVIM_ENV = env
+      tw.opts = opts
+      for name in pairs(package.loaded) do
+        if vim.startswith(name, "treewalker") then package.loaded[name] = nil end
+      end
+      for name, module in pairs(modules) do package.loaded[name] = module end
+      vim.api.nvim_set_current_buf(previous_buf)
+      if fixture_buf then vim.api.nvim_buf_delete(fixture_buf, { force = true }) end
+    end)
+
+    for _, case in ipairs({
+      { fixture = "/lua.lua", start = 1, first = 3, second = 5 },
+      { fixture = "/javascript.js", start = 2, first = 7, second = 13 },
+    }) do
+      it("keeps the newer movement highlight in " .. case.fixture, function()
+        fixture_buf = load_fixture(case.fixture)
+        vim.fn.cursor(case.start, 1)
+        local ns = vim.api.nvim_create_namespace("treewalker.nvim-movement-highlight")
+
+        ---@param row integer
+        local function assert_highlight_row(row)
+          local marks = vim.api.nvim_buf_get_extmarks(0, ns, 0, -1, {})
+          assert.equal(1, #marks)
+          assert.equal(row, marks[1][2] + 1)
+        end
+
+        vim.cmd("Treewalker Down")
+        h.assert_cursor_at(case.first, 1)
+        assert_highlight_row(case.first)
+        local first_operations = require("treewalker.operations")
+
+        vim.cmd("Treewalker Down")
+        assert.not_equal(first_operations, require("treewalker.operations"))
+        h.assert_cursor_at(case.second, 1)
+        assert_highlight_row(case.second)
+
+        deferred[1]()
+        assert_highlight_row(case.second)
+        deferred[2]()
+        assert.equal(0, h.get_highlight_count())
+      end)
+    end
+  end)
+end)

@@ -99,17 +99,18 @@ end
 ---@param hl_group string
 function M.highlight(range, duration, hl_group)
   local start_row, start_col, end_row, end_col = range[1], range[2], range[3], range[4]
+  local buf = vim.api.nvim_get_current_buf()
   local ns_name = "treewalker.nvim-movement-highlight"
   local ns_id = vim.api.nvim_create_namespace(ns_name)
 
   -- clear any previous highlights so there aren't multiple active at the same time
-  vim.api.nvim_buf_clear_namespace(0, ns_id, 0, -1)
+  vim.api.nvim_buf_clear_namespace(buf, ns_id, 0, -1)
 
   if vim.hl then
     -- vim.hl.range (Neovim 0.10+ replacement for nvim_buf_add_highlight)
     -- Has timeout option, but when it expires, _auto clears whole namespace_ for pete's sake
     vim.hl.range(
-      0,
+      buf,
       ns_id,
       hl_group,
       { start_row, start_col },
@@ -119,13 +120,22 @@ function M.highlight(range, duration, hl_group)
   else
     -- support for lower versions of neovim
     for row = start_row, end_row do
-      vim.api.nvim_buf_add_highlight(0, ns_id, hl_group, row, 0, -1)
+      ---@diagnostic disable-next-line: deprecated
+      vim.api.nvim_buf_add_highlight(buf, ns_id, hl_group, row, 0, -1)
     end
   end
 
+  -- Keep the counter across module reloads and buffer-local state resets.
+  local generation = (vim.g.treewalker_highlight_generation or 0) + 1
+  vim.g.treewalker_highlight_generation = generation
+  vim.b[buf].treewalker_highlight_generation = generation
+
   -- Remove the local highlight after delay
   vim.defer_fn(function()
-    vim.api.nvim_buf_clear_namespace(0, ns_id, start_row, end_row + 1)
+    if not vim.api.nvim_buf_is_valid(buf) then return end
+    if vim.b[buf].treewalker_highlight_generation ~= generation then return end
+    vim.b[buf].treewalker_highlight_generation = nil
+    vim.api.nvim_buf_clear_namespace(buf, ns_id, 0, -1)
   end, duration)
 end
 
