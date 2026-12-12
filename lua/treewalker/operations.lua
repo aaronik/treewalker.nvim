@@ -107,7 +107,7 @@ function M.highlight(range, duration, hl_group)
   vim.api.nvim_buf_clear_namespace(buf, ns_id, 0, -1)
 
   if vim.hl then
-    -- vim.hl.range (Neovim 0.10+ replacement for nvim_buf_add_highlight)
+    -- vim.hl.range is available as of Neovim 0.11.
     -- Has timeout option, but when it expires, _auto clears whole namespace_ for pete's sake
     vim.hl.range(
       buf,
@@ -119,10 +119,19 @@ function M.highlight(range, duration, hl_group)
     )
   else
     -- support for lower versions of neovim
-    for row = start_row, end_row do
-      ---@diagnostic disable-next-line: deprecated
-      vim.api.nvim_buf_add_highlight(buf, ns_id, hl_group, row, 0, -1)
+    end_row = math.min(end_row, vim.api.nvim_buf_line_count(buf) - 1)
+    local end_line = lines.get_line(end_row + 1) or ""
+    if end_col < #end_line then
+      -- Extmark ends are exclusive; include the entire final UTF-8 character.
+      end_col = end_col + 1 + vim.str_utf_end(end_line, end_col + 1)
     end
+    vim.api.nvim_buf_set_extmark(buf, ns_id, start_row, start_col, {
+      end_row = end_row,
+      end_col = math.min(end_col, #end_line),
+      hl_group = hl_group,
+      priority = 200,
+      strict = false,
+    })
   end
 
   -- Keep the counter across module reloads and buffer-local state resets.

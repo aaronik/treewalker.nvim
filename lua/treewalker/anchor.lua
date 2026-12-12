@@ -483,7 +483,9 @@ function M.find_in(current)
           return candidate
         end
 
+        -- Neovim 0.10 also considers a node its own ancestor.
         if indent == current.indent
+          and not current.node:equal(candidate.node)
           and vim.treesitter.is_ancestor(current.node, candidate.node)
         then
           return candidate

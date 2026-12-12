@@ -33,6 +33,21 @@ describe("Highlights", function()
     assert.equal(0, after_timeout_count, "Highlights not cleared after timeout")
   end)
 
+  it("highlights an exact multiline range through a UTF-8 character without vim.hl", function()
+    local hl = vim.hl
+    local last_row = vim.api.nvim_buf_line_count(0) - 1
+    vim.api.nvim_buf_set_lines(0, last_row - 1, last_row + 1, false, { "abc", "éx" })
+
+    -- nil would make Neovim lazy-load the module again.
+    rawset(vim, "hl", false)
+    local ok, err = pcall(operations.highlight, { last_row - 1, 1, last_row, 0 }, 5, "CursorLine")
+    rawset(vim, "hl", hl)
+    assert(ok, err)
+
+    assert.equal(1, h.get_highlight_count())
+    h.assert_highlighted(last_row, 2, last_row + 1, 2)
+  end)
+
   it("clears previous highlights when making new movement", function()
     assert.equal(0, h.get_highlight_count())
 

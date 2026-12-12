@@ -2,41 +2,57 @@ name: Tests
 
 on:
   push:
-    branches: [ "*" ]
+    branches: ['**']
   pull_request:
-    branches: [ main ]
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   test:
-
+    name: Neovim ${{ matrix.neovim }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        neovim: [v0.10.4, v0.11.7, v0.12.7, '0.13']
 
     steps:
-    - name: Checkout Code
-      uses: actions/checkout@v3
+      - name: Checkout Code
+        uses: actions/checkout@v6
 
-    - name: Install Neovim
-      run: sudo snap install nvim --classic
+      - name: Resolve the latest Neovim 0.13 patch
+        if: matrix.neovim == '0.13'
+        id: neovim-release
+        shell: bash
+        run: |
+          tag=$(curl -fsSL --retry 3 https://api.github.com/repos/neovim/neovim/git/matching-refs/tags/v0.13. \
+            | jq -er '[.[].ref | sub("^refs/tags/"; "") | select(test("^v0\\.13\\.[0-9]+$"))]
+                | max_by(split(".")[-1] | tonumber)')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-    - name: Install Plenary
-      run: |
-        mkdir -p $HOME/.local/share/nvim/lazy/
-        git clone https://github.com/nvim-lua/plenary.nvim.git
-        mv plenary.nvim $HOME/.local/share/nvim/lazy/
+      - name: Install Neovim
+        uses: rhysd/action-setup-vim@v1
+        with:
+          version: ${{ steps.neovim-release.outputs.tag || matrix.neovim }}
+          neovim: true
 
-    - name: Install nvim-treesitter
-      run: |
-        mkdir -p $HOME/.local/share/nvim/lazy/
-        git clone --depth 1 --branch master https://github.com/nvim-treesitter/nvim-treesitter.git
-        mv nvim-treesitter $HOME/.local/share/nvim/lazy/
+      - name: Install build and lint dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential lua-check
 
-    - name: Run luacheck type check / linter
-      run: |
-        sudo apt-get install lua-check -y --no-install-recommends
-        make check
+      - name: Install Plenary and nvim-treesitter
+        env:
+          # Frozen master pins parser revisions that still work with Neovim 0.10's ABI.
+          TREESITTER_REV: cf12346a3414fa1b06af75c79faebe7f76df080a
+        run: |
+          lazy_path="${XDG_DATA_HOME:-$HOME/.local/share}/nvim/lazy"
+          mkdir -p "$lazy_path/nvim-treesitter"
+          git clone --depth 1 https://github.com/nvim-lua/plenary.nvim.git "$lazy_path/plenary.nvim"
+          curl -fsSL "https://codeload.github.com/nvim-treesitter/nvim-treesitter/tar.gz/$TREESITTER_REV" \
+            | tar -xz --strip-components=1 -C "$lazy_path/nvim-treesitter"
 
-    - name: Check for errant util calls
-      run: make no-utils
-
-    - name: Run Tests
-      run: make test
+      - name: Run make pass
+        run: make pass
